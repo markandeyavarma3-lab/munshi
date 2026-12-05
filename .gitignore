@@ -1,0 +1,7 @@
+# real settings (PIN, office machine names) and all local data stay out of git
+settings.json
+data/
+*.db
+__pycache__/
+*.pyc
+.DS_Store

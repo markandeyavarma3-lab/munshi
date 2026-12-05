@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi · GST check</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #ffffff; --ink: #1d2321; --muted: #66706b; --line: #e3e6e3;
+    --accent: #1f6f4a; --accentSoft: #e5f2ea; --warn: #b4540b; --warnSoft: #fbeee2;
+    --bad: #a8261d; --badSoft: #f9e4e2; --sel: #fff7d6; --info: #2c5a8a; --infoSoft: #e6eef7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header a { color: var(--accent); }
+  header .meta { color: var(--muted); }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--warnSoft); color: var(--warn); font-weight: 600; }
+  header .grow { flex: 1; }
+  button, input[type=month], input[type=date] { font: inherit; border: 1px solid var(--line); background: var(--card); padding: 6px 10px; border-radius: 6px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { padding: 16px 24px 40px; max-width: 1100px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile.click { cursor: pointer; }
+  .tile.on { outline: 2px solid var(--accent); }
+  .tile .label { color: var(--muted); font-size: 12px; }
+  .tile .value { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--muted); font-size: 12px; }
+  .tile.error .value { color: var(--bad); }
+  .tile.warning .value { color: var(--warn); }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; cursor: pointer; }
+  .finding.error { border-left-color: var(--bad); }
+  .finding.warning { border-left-color: var(--warn); }
+  .finding.info { border-left-color: var(--info); }
+  .finding.sel { background: var(--sel); }
+  .finding .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .finding .title { font-weight: 650; }
+  .finding .where { color: var(--muted); }
+  .finding .detail { margin-top: 4px; }
+  .finding .fix { margin-top: 4px; color: var(--accent); }
+  .finding .list { margin-top: 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.error { background: var(--badSoft); color: var(--bad); }
+  .pill.warning { background: var(--warnSoft); color: var(--warn); }
+  .pill.info { background: var(--infoSoft); color: var(--info); }
+  .clean { background: var(--accentSoft); color: var(--accent); padding: 16px; border-radius: 8px; font-weight: 600; }
+  #error { background: var(--badSoft); color: var(--bad); padding: 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  dialog input { font: inherit; padding: 8px; width: 100%; margin: 10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Munshi · GST check</h1>
+  <a href="/">Dues</a>
+  <span class="meta" id="meta">Loading…</span>
+  <span class="badge" id="demo" hidden>DEMO DATA</span>
+  <span class="grow"></span>
+  <label>Month <input type="month" id="month"></label>
+  <button id="refresh" title="Read Tally again (R)">Check again</button>
+</header>
+<main>
+  <div id="error"></div>
+  <div class="tiles" id="tiles"></div>
+  <p class="hint">Read only: fix each problem in Tally, then press Check again. Keys: ↑ ↓ move · Space show all invoices · R check again</p>
+  <div id="findings"></div>
+</main>
+<dialog id="pinDialog">
+  <form method="dialog">
+    <strong>Enter Munshi PIN</strong>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="off">
+    <button type="submit">Open</button>
+  </form>
+</dialog>
+<script>
+"use strict";
+const state = { data: null, level: "", selected: 0, open: new Set() };
+const el = id => document.getElementById(id);
+const levelName = { error: "Fix before filing", warning: "Check", info: "Note" };
+
+function rupees(n) {
+  const neg = n < 0; n = Math.abs(n);
+  const whole = Math.floor(n + 0.000001), paise = Math.round((n - whole) * 100);
+  let s = String(whole);
+  if (s.length > 3) { let head = s.slice(0, -3); const tail = s.slice(-3); const g = [];
+    while (head.length > 2) { g.unshift(head.slice(-2)); head = head.slice(0, -2); }
+    if (head) g.unshift(head); s = g.join(",") + "," + tail; }
+  return (neg ? "-" : "") + "₹" + s + (paise ? "." + String(paise).padStart(2, "0") : "");
+}
+function niceDate(iso) {
+  return iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
+}
+function cell(tag, text, cls) { const c = document.createElement(tag); if (text !== undefined) c.textContent = text; if (cls) c.className = cls; return c; }
+
+async function api(path) {
+  const pin = sessionStorage.getItem("munshiPin") || "";
+  const res = await fetch(path, { headers: { "Munshipin": pin } });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && body.pinRequired) { await askPin(); return api(path); }
+  if (!res.ok) throw new Error(body.error || ("Error " + res.status));
+  return body;
+}
+function askPin() {
+  return new Promise(resolve => {
+    const dlg = el("pinDialog"); el("pinInput").value = "";
+    dlg.onclose = () => { sessionStorage.setItem("munshiPin", el("pinInput").value); resolve(); };
+    dlg.showModal();
+  });
+}
+
+function monthRange(value) {
+  const [y, m] = value.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return [`${value}-01`, `${value}-${String(last).padStart(2, "0")}`];
+}
+
+async function load(refresh) {
+  el("meta").textContent = refresh ? "Reading Tally…" : "Loading…";
+  let path = "/api/gst";
+  const params = [];
+  if (el("month").value) { const [f, t] = monthRange(el("month").value); params.push("from=" + f, "to=" + t); }
+  if (refresh) params.push("refresh=1");
+  if (params.length) path += "?" + params.join("&");
+  try {
+    state.data = await api(path);
+    if (!el("month").value) el("month").value = state.data.from.slice(0, 7);
+    el("error").style.display = "none";
+    state.selected = 0; state.open.clear();
+    render();
+  } catch (e) {
+    el("error").textContent = "Could not run the GST check: " + e.message;
+    el("error").style.display = "block";
+    el("meta").textContent = "";
+  }
+}
+
+function visible() { return state.data.findings.filter(f => !state.level || f.level === state.level); }
+
+function render() {
+  const d = state.data, r = d.report;
+  el("meta").textContent = `${d.shopName} · sales ${niceDate(d.from)} to ${niceDate(d.to)}`;
+  el("demo").hidden = !d.demo;
+  const tiles = el("tiles"); tiles.replaceChildren();
+  const addTile = (label, value, sub, level) => {
+    const t = cell("div", undefined, "tile" + (level !== undefined ? " click " + level : "") + (level && state.level === level ? " on" : ""));
+    t.append(cell("div", label, "label"), cell("div", value, "value"), cell("div", sub, "sub"));
+    if (level !== undefined) t.onclick = () => { state.level = state.level === level ? "" : level; state.selected = 0; render(); };
+    tiles.append(t);
+  };
+  addTile("Invoices", String(r.liveInvoices), `${r.b2b} B2B · ${r.cancelled} cancelled`);
+  addTile("Taxable value", rupees(r.taxable), "tax " + rupees(r.tax));
+  addTile("Fix before filing", String(r.errors), `${r.invoicesWithErrors} invoices affected`, "error");
+  addTile("Check", String(r.warnings), "may be fine, look once", "warning");
+  addTile("Notes", String(r.infos), "for the document summary", "info");
+
+  const box = el("findings"); box.replaceChildren();
+  const list = visible();
+  state.selected = Math.min(state.selected, Math.max(list.length - 1, 0));
+  if (!d.findings.length) { box.append(cell("div", "No problems found in this period. Ready to file.", "clean")); return; }
+  list.forEach((f, i) => {
+    const key = f.code + "|" + f.number + "|" + f.detail;
+    const card = cell("div", undefined, "finding " + f.level + (i === state.selected ? " sel" : ""));
+    const top = cell("div", undefined, "top");
+    top.append(cell("span", levelName[f.level], "pill " + f.level), cell("span", f.title, "title"));
+    const count = f.invoices.length;
+    if (count) top.append(cell("span", `${f.invoices[0]}${count > 1 ? ` + ${count - 1} more` : ""} · ${niceDate(f.date)} · ${f.party}`, "where"));
+    card.append(top, cell("div", f.detail, "detail"), cell("div", "How to fix: " + f.fix, "fix"));
+    if (count > 1 && state.open.has(key)) card.append(cell("div", "Invoices: " + f.invoices.join(", "), "list"));
+    card.onclick = () => { state.selected = i; toggle(key); };
+    box.append(card);
+  });
+}
+
+function toggle(key) { state.open.has(key) ? state.open.delete(key) : state.open.add(key); render(); }
+
+el("refresh").onclick = () => load(true);
+el("month").addEventListener("change", () => load(false));
+document.addEventListener("keydown", ev => {
+  if (!state.data || el("pinDialog").open || document.activeElement === el("month")) return;
+  const list = visible();
+  if (ev.key === "ArrowDown") { ev.preventDefault(); state.selected = Math.min(state.selected + 1, list.length - 1); render(); }
+  else if (ev.key === "ArrowUp") { ev.preventDefault(); state.selected = Math.max(state.selected - 1, 0); render(); }
+  else if (ev.key === " " && list[state.selected]) { ev.preventDefault(); const f = list[state.selected]; toggle(f.code + "|" + f.number + "|" + f.detail); }
+  else if (ev.key === "r" || ev.key === "R") { load(true); }
+});
+load(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi · Dues</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #ffffff; --ink: #1d2321; --muted: #66706b; --line: #e3e6e3;
+    --accent: #1f6f4a; --accentSoft: #e5f2ea; --warn: #b4540b; --warnSoft: #fbeee2;
+    --bad: #a8261d; --badSoft: #f9e4e2; --sel: #fff7d6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .meta { color: var(--muted); }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--warnSoft); color: var(--warn); font-weight: 600; }
+  header .grow { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { padding: 16px 24px 40px; max-width: 1300px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .tile.on { outline: 2px solid var(--accent); }
+  .tile .label { color: var(--muted); font-size: 12px; }
+  .tile .value { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--muted); font-size: 12px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .bar input[type=search] { flex: 1; min-width: 220px; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #fafbfa; position: sticky; top: 0; cursor: pointer; user-select: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.row { cursor: pointer; }
+  tr.row.sel td { background: var(--sel); }
+  tr.bills td { background: #fbfcfb; color: var(--muted); font-size: 13px; }
+  .pill { display: inline-block; min-width: 46px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .b0 { background: var(--accentSoft); color: var(--accent); }
+  .b1 { background: #eef3d9; color: #5d6b12; }
+  .b2 { background: var(--warnSoft); color: var(--warn); }
+  .b3 { background: var(--badSoft); color: var(--bad); }
+  .wa { background: var(--accent); color: #fff; border-color: var(--accent); white-space: nowrap; }
+  .wa:disabled { background: #c9cfcb; border-color: #c9cfcb; cursor: not-allowed; }
+  .muted { color: var(--muted); }
+  .today { color: var(--accent); font-weight: 600; }
+  .error { background: var(--badSoft); color: var(--bad); padding: 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
+  .advance { color: var(--accent); font-size: 12px; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  dialog input { font: inherit; padding: 8px; width: 100%; margin: 10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Munshi · Dues</h1>
+  <a href="/gst" style="color: var(--accent)">GST check</a>
+  <span class="meta" id="meta">Loading…</span>
+  <span class="badge" id="demo" hidden>DEMO DATA</span>
+  <span class="grow"></span>
+  <button id="refresh" title="Read Tally again (R)">Refresh from Tally</button>
+</header>
+<main>
+  <div class="error" id="error"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="bar">
+    <input type="search" id="search" placeholder="Search customer, village or bill number   ( / )">
+    <label><input type="checkbox" id="noMobile"> only missing mobile</label>
+    <label><input type="checkbox" id="hideToday"> hide reminded today</label>
+  </div>
+  <p class="hint">Keys: ↑ ↓ move · Enter send WhatsApp · Space show bills · / search · R refresh</p>
+  <table>
+    <thead><tr>
+      <th data-sort="name">Customer</th>
+      <th>Mobile</th>
+      <th class="num" data-sort="net">Due</th>
+      <th data-sort="days">Oldest bill</th>
+      <th class="num" data-sort="days">Days</th>
+      <th>Age</th>
+      <th data-sort="lastReminded">Last reminded</th>
+      <th></th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<dialog id="pinDialog">
+  <form method="dialog">
+    <strong>Enter Munshi PIN</strong>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="off">
+    <button type="submit">Open</button>
+  </form>
+</dialog>
+<script>
+"use strict";
+const state = { data: null, bucket: "", sort: "days", desc: true, selected: 0, open: new Set() };
+const bucketClass = { "0-30": "b0", "31-60": "b1", "61-90": "b2", "90+": "b3" };
+const el = id => document.getElementById(id);
+
+function rupees(n) {
+  const neg = n < 0; n = Math.abs(n);
+  const whole = Math.floor(n + 0.000001), paise = Math.round((n - whole) * 100);
+  let s = String(whole);
+  if (s.length > 3) { let head = s.slice(0, -3); const tail = s.slice(-3); const g = [];
+    while (head.length > 2) { g.unshift(head.slice(-2)); head = head.slice(0, -2); }
+    if (head) g.unshift(head); s = g.join(",") + "," + tail; }
+  return (neg ? "-" : "") + "₹" + s + (paise ? "." + String(paise).padStart(2, "0") : "");
+}
+function niceDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso.length > 10 ? iso : iso + "T00:00:00");
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) + (iso.length > 10 ? " " + d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "");
+}
+function isToday(iso) { return iso && iso.slice(0, 10) === new Date().toLocaleDateString("en-CA"); }  // en-CA gives yyyy-mm-dd in local time
+function cell(tag, text, cls) { const c = document.createElement(tag); if (text !== undefined) c.textContent = text; if (cls) c.className = cls; return c; }
+
+async function api(path, options = {}) {
+  const pin = sessionStorage.getItem("munshiPin") || "";
+  // fresh headers every call: a retry after the PIN box must send the new PIN, not the old one
+  const res = await fetch(path, Object.assign({}, options, { headers: Object.assign({}, options.headers || {}, { "Munshipin": pin }) }));
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && body.pinRequired) { await askPin(); return api(path, options); }
+  if (!res.ok) throw new Error(body.error || ("Error " + res.status));
+  return body;
+}
+function askPin() {
+  return new Promise(resolve => {
+    const dlg = el("pinDialog"); el("pinInput").value = "";
+    dlg.onclose = () => { sessionStorage.setItem("munshiPin", el("pinInput").value); resolve(); };
+    dlg.showModal();
+  });
+}
+
+async function load(refresh) {
+  el("meta").textContent = refresh ? "Reading Tally…" : "Loading…";
+  try {
+    state.data = await api("/api/dues" + (refresh ? "?refresh=1" : ""));
+    el("error").style.display = "none";
+    render();
+  } catch (e) {
+    el("error").textContent = "Could not load dues: " + e.message;
+    el("error").style.display = "block";
+    el("meta").textContent = "";
+  }
+}
+
+function visibleRows() {
+  const q = el("search").value.trim().toLowerCase();
+  let rows = state.data.customers.filter(c =>
+    (!state.bucket || c.bucket === state.bucket) &&
+    (!el("noMobile").checked || !c.mobile) &&
+    (!el("hideToday").checked || !isToday(c.lastReminded)) &&
+    (!q || c.name.toLowerCase().includes(q) || c.bills.some(b => b.number.toLowerCase().includes(q))));
+  const k = state.sort, dir = state.desc ? -1 : 1;
+  rows.sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * dir || (b.net - a.net));
+  return rows;
+}
+
+function render() {
+  const d = state.data, s = d.summary;
+  el("meta").textContent = `${d.shopName} · as on ${niceDate(d.asOn)} · age counted from ${d.basis === "dueDate" ? "due date" : "bill date"}`;
+  el("demo").hidden = !d.demo;
+  const tiles = el("tiles"); tiles.replaceChildren();
+  const addTile = (label, value, sub, bucket) => {
+    const t = cell("div", undefined, "tile" + (state.bucket === bucket && bucket ? " on" : ""));
+    t.append(cell("div", label, "label"), cell("div", value, "value"), cell("div", sub, "sub"));
+    t.onclick = () => { state.bucket = state.bucket === bucket ? "" : bucket; state.selected = 0; render(); };
+    tiles.append(t);
+  };
+  addTile("Total due", rupees(s.total), `${s.customers} customers`, "");
+  for (const [b, amt] of Object.entries(s.byBucket)) addTile(b + " days", rupees(amt), "click to filter", b);
+  addTile("Missing mobile", String(s.missingMobile), "add in Tally: Alt+G › Ledger Contact Details", "");
+
+  const body = el("rows"); body.replaceChildren();
+  const rows = visibleRows();
+  state.selected = Math.min(state.selected, Math.max(rows.length - 1, 0));
+  rows.forEach((c, i) => {
+    const tr = cell("tr", undefined, "row" + (i === state.selected ? " sel" : ""));
+    const name = cell("td"); name.append(cell("div", c.name));
+    if (c.advance > 0) name.append(cell("div", "advance " + rupees(c.advance) + " already adjusted", "advance"));
+    tr.append(name);
+    tr.append(cell("td", c.mobile || "—", c.mobile ? "" : "muted"));
+    tr.append(cell("td", rupees(c.net), "num"));
+    tr.append(cell("td", `${niceDate(c.oldestBillDate)} · ${c.oldestBillNumber}` + (c.billCount > 1 ? ` (+${c.billCount - 1})` : "")));
+    tr.append(cell("td", String(c.days), "num"));
+    const age = cell("td"); age.append(cell("span", c.bucket, "pill " + bucketClass[c.bucket])); tr.append(age);
+    tr.append(cell("td", c.lastReminded ? (isToday(c.lastReminded) ? "today " + niceDate(c.lastReminded).slice(-5) : niceDate(c.lastReminded)) : "never", isToday(c.lastReminded) ? "today" : "muted"));
+    const act = cell("td"); const btn = cell("button", "WhatsApp", "wa");
+    btn.disabled = !c.whatsapp; btn.title = c.whatsapp ? c.message : "No mobile number in Tally";
+    btn.onclick = ev => { ev.stopPropagation(); remind(c); };
+    act.append(btn); tr.append(act);
+    tr.onclick = () => { state.selected = i; toggleBills(c.name); };
+    body.append(tr);
+    if (state.open.has(c.name)) {
+      const br = cell("tr", undefined, "bills"); const td = cell("td"); td.colSpan = 8;
+      td.textContent = c.bills.map(b => `${b.number} · ${niceDate(b.date)} · ${rupees(b.amount)} · ${b.days} days`).join("   |   ");
+      br.append(td); body.append(br);
+    }
+  });
+  if (!rows.length) { const tr = cell("tr"); const td = cell("td", "No customers match.", "muted"); td.colSpan = 8; tr.append(td); body.append(tr); }
+}
+
+function toggleBills(name) { state.open.has(name) ? state.open.delete(name) : state.open.add(name); render(); }
+
+async function remind(c) {
+  if (!c.whatsapp) return;
+  if (isToday(c.lastReminded) && !confirm(`${c.name} was already reminded today. Send again?`)) return;
+  window.open(c.whatsapp, "_blank", "noopener");
+  try {
+    const r = await api("/api/reminded", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: c.name, amount: c.net }) });
+    c.lastReminded = r.sentAt; render();
+  } catch (e) { alert("WhatsApp opened, but the reminder was not logged: " + e.message); }
+}
+
+document.querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => {
+  const k = th.dataset.sort; state.desc = state.sort === k ? !state.desc : k !== "name"; state.sort = k; render();
+});
+["search", "noMobile", "hideToday"].forEach(id => el(id).addEventListener("input", () => { state.selected = 0; render(); }));
+el("refresh").onclick = () => load(true);
+document.addEventListener("keydown", ev => {
+  if (!state.data || el("pinDialog").open) return;
+  const typing = document.activeElement === el("search");
+  if (ev.key === "/" && !typing) { ev.preventDefault(); el("search").focus(); return; }
+  if (ev.key === "Escape" && typing) { el("search").blur(); return; }
+  if (typing && !["ArrowDown", "ArrowUp", "Enter"].includes(ev.key)) return;
+  const rows = visibleRows();
+  if (ev.key === "ArrowDown") { ev.preventDefault(); state.selected = Math.min(state.selected + 1, rows.length - 1); render(); }
+  else if (ev.key === "ArrowUp") { ev.preventDefault(); state.selected = Math.max(state.selected - 1, 0); render(); }
+  else if (ev.key === "Enter" && rows[state.selected]) { ev.preventDefault(); remind(rows[state.selected]); }
+  else if (ev.key === " " && rows[state.selected]) { ev.preventDefault(); toggleBills(rows[state.selected].name); }
+  else if ((ev.key === "r" || ev.key === "R") && !typing) { load(true); }
+});
+load(false);
+</script>
+</body>
+</html>

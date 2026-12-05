@@ -1,0 +1,17 @@
+{
+  "tallyHost": "OFFICEPC",
+  "tallyPort": 9000,
+  "company": "",
+  "ageingBasis": "billDate",
+  "shopName": "Waterbase Technologies, Eluru",
+  "shopPhone": "",
+  "messageTemplate": "",
+  "webHost": "0.0.0.0",
+  "webPort": 8650,
+  "pin": "",
+  "dataFolder": "data",
+  "homeState": "Andhra Pradesh",
+  "hsnDigits": 6,
+  "eInvoice": true,
+  "eWayBillLimit": 50000
+}
