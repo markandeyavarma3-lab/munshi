@@ -39,6 +39,17 @@ The demo uses a made up irrigation shop. Its WhatsApp links carry no phone numbe
 | `eInvoice` | `true` if the shop must make e-Invoices for B2B sales |
 | `eWayBillLimit` | invoice value above which an e-Way Bill is expected (₹50,000 in Andhra Pradesh) |
 
+## Privacy
+
+Munshi handles a real shop's customers, amounts and phone numbers, so:
+
+- **Nothing leaves the office network.** Munshi talks only to Tally at the address in `settings.json`. No cloud, no AI, no analytics in versions 1 and 2. WhatsApp opens only when a person clicks the button.
+- **Nothing real is saved in git.** `settings.json`, the `data/` folder and any spreadsheet, CSV, XML or PDF export are ignored. The repository holds code and a made up demo shop only.
+- **Local files are owner only.** The reminder log (`data/`) is created readable by your user account alone. Keep the computer's disk encryption on.
+- **The page is private by default.** It opens on this computer only (`webHost` 127.0.0.1). To open it to the office, a `pin` is required: without one Munshi refuses to start on real data.
+- **Tally's port 9000 has no password and no encryption** (Tally's design). Limit it with Windows Firewall to the computers that need it.
+- Do not paste real dues lists or GST findings into chats, issues or screenshots.
+
 ## Keyboard
 
 ↑ ↓ move · Enter send WhatsApp · Space show bills · / search · R read Tally again

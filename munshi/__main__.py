@@ -84,13 +84,17 @@ def commandGst(config: dict, demo: bool, fromText: str, toText: str) -> int:
 
 
 def commandWeb(config: dict, demo: bool, openBrowser: bool) -> int:
+    host, port = config["webHost"], int(config["webPort"])
+    if host not in ("127.0.0.1", "localhost") and not config["pin"]:  # checked first: a refused start touches nothing
+        if not demo:
+            print("Refusing to start: real Tally data would be open to every device on the network without a PIN. "
+                  "Set \"pin\" in settings.json, or keep \"webHost\" as 127.0.0.1 (this computer only).", file=sys.stderr)
+            return 1
+        print("Warning: demo page is open to the whole network without a PIN.", file=sys.stderr)
     client = makeClient(config, demo)
     dataFolder = settingsModule.projectRoot / config["dataFolder"]
     log = ReminderLog(dataFolder / ("demoreminders.db" if demo else "reminders.db"))
     service = DuesService(client, config, log, demo=demo)
-    host, port = config["webHost"], int(config["webPort"])
-    if host != "127.0.0.1" and not config["pin"]:
-        print("Warning: page is open to the whole network without a PIN. Set \"pin\" in settings.json.", file=sys.stderr)
     try:
         server = serve(service, host, port, config["pin"], gstService=GstService(client, config, demo))
     except OSError as error:

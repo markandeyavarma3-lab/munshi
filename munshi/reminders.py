@@ -1,6 +1,7 @@
 """Remember who was reminded and when (a small SQLite file), so staff do not message someone twice a day."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from datetime import datetime
@@ -10,9 +11,13 @@ from typing import Union
 
 class ReminderLog:
     def __init__(self, path: Union[str, Path] = ":memory:"):
-        if str(path) != ":memory:":
+        onDisk = str(path) != ":memory:"
+        if onDisk:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(Path(path).parent, 0o700)  # real customer names: only this Mac user may open the folder
         self.db = sqlite3.connect(str(path), check_same_thread=False)
+        if onDisk:
+            os.chmod(path, 0o600)
         self.lock = threading.Lock()
         with self.lock, self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS reminders (customer TEXT NOT NULL, sentAt TEXT NOT NULL, "

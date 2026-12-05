@@ -1,7 +1,21 @@
-# real settings (PIN, office machine names) and all local data stay out of git
-settings.json
+# Real settings (office PC address, PIN, shop phone) and all local data stay out of git.
+settings*.json
+!settings.example.json
 data/
 *.db
+*.sqlite
+*.sqlite3
+
+# Tally exports or reports dropped into this folder by mistake: never commit them
+*.csv
+*.xls
+*.xlsx
+*.xml
+*.pdf
+*.json.bak
+exports/
+*.log
+
 __pycache__/
 *.pyc
 .DS_Store
